@@ -8,10 +8,10 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.rasanovum.rosetta.util.ItemCompat;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.timberframes.init.ContentInit;
 import net.rasanovum.timberframes.recipe.RecipeGenerator;
-import net.rasanovum.timberframes.util.ItemCustomData;
-import net.rasanovum.timberframes.util.VersionUtils;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 public class TimberFrameItem extends BlockItem {
-    private static final ResourceLocation DEFAULT_TIMBER_ID = VersionUtils.getLocation("minecraft:stripped_oak_log");
+    private static final ResourceLocation DEFAULT_TIMBER_ID = RegistryCompat.getLocation("minecraft:stripped_oak_log");
     private static volatile Map<ResourceLocation, Component> VARIANT_NAMES = Map.of();
 
     public TimberFrameItem(Block block, Item.Properties properties) {
@@ -34,12 +34,20 @@ public class TimberFrameItem extends BlockItem {
         return stack;
     }
 
+    public static Map<ResourceLocation, ItemStack> createVariantStacks() {
+        Map<ResourceLocation, ItemStack> stacks = new LinkedHashMap<>();
+        for (ResourceLocation id : RecipeGenerator.getTimberIds()) {
+            stacks.put(id, createVariantStack(id));
+        }
+        return stacks;
+    }
+
     public static ResourceLocation getTimberId(ItemStack stack) {
-        CompoundTag tag = ItemCustomData.copy(stack);
+        CompoundTag tag = ItemCompat.copyCustomData(stack);
         if (!tag.contains("timber_id")) return DEFAULT_TIMBER_ID;
 
         try {
-            return VersionUtils.getLocation(tag.getString("timber_id"));
+            return RegistryCompat.getLocation(tag.getString("timber_id"));
         } catch (IllegalArgumentException ignored) {
             return DEFAULT_TIMBER_ID;
         }
@@ -48,7 +56,7 @@ public class TimberFrameItem extends BlockItem {
     public static void setTimberId(ItemStack stack, ResourceLocation timberId) {
         CompoundTag tag = new CompoundTag();
         tag.putString("timber_id", timberId.toString());
-        ItemCustomData.set(stack, tag);
+        ItemCompat.setCustomData(stack, tag);
     }
 
     public static void updateVariantNames(List<RecipeGenerator.TimberVariant> variants,
@@ -104,15 +112,11 @@ public class TimberFrameItem extends BlockItem {
                 List<String> candidate = first.subList(start, end);
                 if (!tokenLists.stream().allMatch(tokens -> contains(tokens, candidate))) continue;
 
-                List<String> meaningful = tokenLists.size() > 1
-                        ? candidate.stream()
+                List<String> meaningful = candidate.stream()
                         .filter(token -> !noise.contains(token.toLowerCase(Locale.ROOT)))
-                        .toList()
-                        : candidate;
+                        .toList();
                 if (meaningful.size() <= best.size()) continue;
-                if (!meaningful.isEmpty()) {
-                    best = List.copyOf(meaningful);
-                }
+                best = List.copyOf(meaningful);
             }
         }
         return best.isEmpty() ? null : String.join(" ", best);
@@ -145,7 +149,7 @@ public class TimberFrameItem extends BlockItem {
     private static ResourceLocation materialId(ResourceLocation timberId) {
         String path = timberId.getPath();
         if (path.startsWith("stripped_")) {
-            return VersionUtils.getLocation(timberId.getNamespace(), path.substring("stripped_".length()));
+            return RegistryCompat.getLocation(timberId.getNamespace(), path.substring("stripped_".length()));
         }
         return timberId;
     }

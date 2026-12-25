@@ -90,7 +90,7 @@ public final class TimberDataManager {
         }
 
         for (TimberData.TimberLine line : candidates) {
-            if (!lineIsValid(level, line)) {
+            if (lineIsInvalid(level, line)) {
                 removeFromLoadedChunks(level, line);
             }
         }
@@ -105,6 +105,13 @@ public final class TimberDataManager {
 
     /** Sends a snapshot after the loader has sent the corresponding vanilla chunk. */
     public static void chunkSent(ServerPlayer player, ServerLevel level, LevelChunk chunk) {
+        DataInit.TIMBER_DATA.find(chunk).ifPresent(data -> {
+            if (!data.lines().isEmpty()) {
+                net.rasanovum.timberframes.TimberFrames.LOGGER.debug(
+                        "Loaded {} timber lines from chunk {} before validation",
+                        data.lines().size(), chunk.getPos());
+            }
+        });
         pruneChunk(level, chunk);
         PlayerVisibility visibility = PLAYER_VISIBILITY.computeIfAbsent(player.getUUID(), ignored -> new PlayerVisibility());
         ResourceLocation dimension = level.dimension().location();
@@ -141,7 +148,13 @@ public final class TimberDataManager {
     }
 
     private static void sendChunkToPlayer(ServerLevel level, ChunkPos chunkPos, LevelChunk chunk, ServerPlayer player) {
-        RosettaNetwork.sendToPlayer(packetFor(level, chunkPos, chunk), player);
+        SyncTimberLinesS2C packet = packetFor(level, chunkPos, chunk);
+        if (!packet.lines().isEmpty()) {
+            net.rasanovum.timberframes.TimberFrames.LOGGER.debug(
+                    "Sending {} saved timber lines in chunk {} to {}",
+                    packet.lines().size(), chunkPos, player.getGameProfile().getName());
+        }
+        RosettaNetwork.sendToPlayer(packet, player);
     }
 
     private static SyncTimberLinesS2C packetFor(ServerLevel level, ChunkPos chunkPos, LevelChunk chunk) {
@@ -156,9 +169,13 @@ public final class TimberDataManager {
         if (data == null) return;
 
         List<TimberData.TimberLine> invalid = data.lines().stream()
-                .filter(line -> !lineIsValid(level, line))
+                .filter(line -> lineIsInvalid(level, line))
                 .toList();
         if (invalid.isEmpty()) return;
+
+        net.rasanovum.timberframes.TimberFrames.LOGGER.warn(
+                "Removing {} invalid saved timber lines from chunk {}",
+                invalid.size(), chunk.getPos());
 
         for (TimberData.TimberLine line : invalid) data.removeLine(line);
         if (data.lines().isEmpty()) DataInit.TIMBER_DATA.remove(chunk);
@@ -180,12 +197,23 @@ public final class TimberDataManager {
         }
     }
 
-    private static boolean lineIsValid(ServerLevel level, TimberData.TimberLine line) {
+    private static boolean lineIsInvalid(ServerLevel level, TimberData.TimberLine line) {
         for (ChunkPos chunkPos : line.chunkPositions()) {
             if (level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z) == null) return false;
         }
-        return hasTimberFrameAtVertex(level, line.start())
-                && hasTimberFrameAtVertex(level, line.end());
+        if (!vertexChunksLoaded(level, line.start()) || !vertexChunksLoaded(level, line.end())) return false;
+        return !hasTimberFrameAtVertex(level, line.start())
+                || !hasTimberFrameAtVertex(level, line.end());
+    }
+
+    private static boolean vertexChunksLoaded(ServerLevel level, BlockPos vertex) {
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 0; z++) {
+                ChunkPos pos = new ChunkPos(vertex.offset(x, 0, z));
+                if (level.getChunkSource().getChunkNow(pos.x, pos.z) == null) return false;
+            }
+        }
+        return true;
     }
 
     private static boolean hasTimberFrameAtVertex(ServerLevel level, BlockPos vertex) {

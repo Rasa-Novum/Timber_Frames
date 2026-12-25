@@ -4,11 +4,11 @@
   "package": "net.rasanovum.timberframes.mixins",
   "compatibilityLevel": "JAVA_17",
   "client": [
-    "client.TimberFrameSpriteLoaderMixin",
-    "client.MinecraftSearchTreesAccessor"
+    "client.TimberFrameSpriteLoaderMixin"
   ],
   "mixins": [
-    "BroadKnifeEnchantmentMixin"
+    "BroadKnifeEnchantmentMixin",
+    "RecipeManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

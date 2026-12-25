@@ -1,54 +1,47 @@
 import org.gradle.language.jvm.tasks.ProcessResources
-import org.gradle.jvm.tasks.Jar
 
 plugins {
-    id("net.minecraftforge.gradle") version ("6.0.46")
-    id("org.spongepowered.mixin") version "0.7.+"
-    id("org.parchmentmc.librarian.forgegradle") version "1.+"
+    id("net.neoforged.moddev.legacyforge")
     id("me.modmuss50.mod-publish-plugin")
 }
+
+apply(from = rootProject.file("gradle/rosetta-repositories.gradle.kts"))
+val rosettaDependencies = (extra["rosettaDependencies"] as List<*>).map { it as String }
 
 version = "${property("mod.version")}+${property("deps.minecraft")}-forge"
 base.archivesName = property("mod.id") as String
 
-jarJar.enable()
+legacyForge {
+    version = "${property("deps.minecraft")}-${property("deps.forge_version")}"
 
-minecraft {
-    mappings("parchment", "2023.09.03-1.20.1")
+    parchment {
+        minecraftVersion = property("deps.minecraft") as String
+        mappingsVersion = property("deps.parchment") as String
+    }
 
     runs {
-        create("client") {
-            workingDirectory(project.file("run"))
-            property("forge.logging.markers", "REGISTRIES")
-            property("forge.logging.console.level", "debug")
-            mods {
-                create(property("mod.id") as String) {
-                    source(sourceSets.main.get())
-                }
-            }
+        configureEach { systemProperty("forge.logging.console.level", "info") }
+
+        register("client") {
+            client()
+            gameDirectory.set(file("run"))
         }
 
-        create("server") {
-            workingDirectory(project.file("run"))
-            property("forge.logging.markers", "REGISTRIES")
-            property("forge.logging.console.level", "debug")
-            mods {
-                create(property("mod.id") as String) {
-                    source(sourceSets.main.get())
-                }
-            }
+        register("server") {
+            server()
+            gameDirectory.set(file("run/server"))
         }
 
-        create("data") {
-            workingDirectory(project.file("run"))
-            property("forge.logging.markers", "REGISTRIES")
-            property("forge.logging.console.level", "debug")
-            args("--mod", property("mod.id") as String, "--all", "--output", file("src/generated/resources/"), "--existing", file("src/main/resources/"))
-            mods {
-                create(property("mod.id") as String) {
-                    source(sourceSets.main.get())
-                }
-            }
+        register("data") {
+            data()
+            gameDirectory.set(file("run/data"))
+            programArguments.addAll("--mod", property("mod.id") as String, "--all", "--output", file("src/generated/resources/").absolutePath, "--existing", file("src/main/resources/").absolutePath)
+        }
+    }
+
+    mods {
+        register(property("mod.id") as String) {
+            sourceSet(sourceSets.main.get())
         }
     }
 }
@@ -59,17 +52,15 @@ mixin {
 }
 
 repositories {
-    mavenLocal()
-    maven("https://raw.githubusercontent.com/Rasa-Novum/runeweaver/maven/")
-    maven("https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
     maven("https://maven.su5ed.dev/releases")
     maven("https://repo.sleeping.town/")
+    maven("https://maven.blamejared.com")
     maven("https://maven.terraformersmc.com/")
     maven("https://maven.shedaniel.me/")
     maven("https://api.modrinth.com/maven")
     maven("https://maven.parchmentmc.org")
     maven("https://modmaven.k-4u.nl/")
-    maven("https://jm.gserv.me/repository/maven-public/")
+    maven("https://jm.gserv.me/repository/maven-public/") { content { includeGroup("info.journeymap") } }
     maven("https://cursemaven.com")
     maven("https://maven.sinytra.org/releases")
     mavenCentral()
@@ -77,28 +68,16 @@ repositories {
 
 
 dependencies {
-val runeweaverDependency = "com.rasanovum.runeweaver:runeweaver-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-val runeweaverRosettaDependency = "com.rasanovum.runeweaver:runeweaver-rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-    val rosettaDependency = "com.rasanovum.rosetta:rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.rosetta")}"
-
-    minecraft("net.minecraftforge:forge:${property("deps.minecraft")}-${property("deps.forge_version")}")
-
-    implementation(fg.deobf(rosettaDependency))
-    compileOnly(runeweaverDependency)
-    runtimeOnly(runeweaverDependency)
-    compileOnly(runeweaverRosettaDependency)
-    runtimeOnly(runeweaverRosettaDependency)
-    jarJar("com.rasanovum.runeweaver:runeweaver-${property("deps.minecraft")}-${property("deps.loader")}:[${property("deps.runeweaver")}]")
-    jarJar("com.rasanovum.runeweaver:runeweaver-rosetta-${property("deps.minecraft")}-${property("deps.loader")}:[${property("deps.runeweaver")}]") {
-        exclude(group = "com.rasanovum.rosetta")
+    modCompileOnly("dev.emi:emi-forge:1.1.24+1.20.1:api")
+    modCompileOnly("me.shedaniel:RoughlyEnoughItems-api-forge:12.1.785")
+    modCompileOnly("dev.architectury:architectury-forge:9.0.7")
+    modCompileOnly("mezz.jei:jei-1.20.1-forge-api:15.74.0.234")
+    modCompileOnly("mezz.jei:jei-1.20.1-common-api:15.74.0.234")
+    rosettaDependencies.forEach { dependency ->
+        jarJar(modImplementation(dependency)!!)
     }
-    jarJar("com.rasanovum.rosetta:rosetta-${property("deps.minecraft")}-${property("deps.loader")}:[${property("deps.rosetta")}]")
     implementation("com.google.code.gson:gson:2.10.1")
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
-}
-
-configurations.named("jarJar") {
-    resolutionStrategy.force("com.rasanovum.rosetta:rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.rosetta")}")
 }
 
 tasks.named<ProcessResources>("processResources") {
@@ -116,9 +95,8 @@ tasks.named<ProcessResources>("processResources") {
         "homepage" to project.property("mod.homepage"),
         "issues" to project.property("mod.issues"),
         "sources" to project.property("mod.sources"),
-        "forge" to project.property("deps.forge_version"),
+        "forge" to project.property("deps.min_forge_version"),
         "rosetta" to project.property("deps.rosetta"),
-        "runeweaver" to project.property("deps.runeweaver"),
     )
 
     inputs.properties(props)
@@ -158,8 +136,12 @@ java {
     targetCompatibility = JavaVersion.toVersion(javaVersion)
 }
 
+tasks.jar {
+    manifest.attributes("MixinConfigs" to "timber_frames.mixins.json")
+}
+
 publishMods {
-    file = tasks.named<Jar>("jarJar").get().archiveFile
+    file = tasks.named<Jar>("reobfJar").flatMap { it.archiveFile }
     changelog = rootProject.file("CHANGELOG.md").takeIf { it.exists() }?.readText() ?: "No changelog provided"
     type = STABLE
     modLoaders.add("forge")
@@ -179,16 +161,4 @@ publishMods {
         clientRequired = true
         serverRequired = true
     }
-}
-
-tasks.named("publishModrinth") {
-    dependsOn("reobfJarJar")
-}
-
-tasks.named("publishCurseforge") {
-    dependsOn("reobfJarJar")
-}
-
-tasks.named("publishMods") {
-    dependsOn("reobfJarJar")
 }

@@ -16,16 +16,14 @@ public final class PacketRegistration {
         CHANNEL.clientbound(
                 "sync_timber_lines_s2c",
                 SyncTimberLinesS2C.class,
-                SyncTimberLinesS2C::write,
                 SyncTimberLinesS2C::new,
-                SyncTimberLinesS2C::handle
+                (packet, player) -> packet.handle(player.level(), player)
         );
         CHANNEL.clientbound(
                 "sync_timber_variants_s2c",
                 SyncTimberVariantsS2C.class,
-                SyncTimberVariantsS2C::write,
                 SyncTimberVariantsS2C::new,
-                SyncTimberVariantsS2C::handle
+                (packet, player) -> packet.handle(player.level(), player)
         );
     }
 }

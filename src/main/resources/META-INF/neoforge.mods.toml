@@ -38,15 +38,29 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${modId}]]
-modId = "runeweaver"
+modId = "rosetta_networking"
 type = "required"
-versionRange = "[${runeweaver},)"
+versionRange = "[${rosetta},)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${modId}]]
-modId = "runeweaver_rosetta"
+modId = "rosetta_attachments"
 type = "required"
-versionRange = "[${runeweaver},)"
+versionRange = "[${rosetta},)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_resources"
+type = "required"
+versionRange = "[${rosetta},)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${modId}]]
+modId = "rosetta_resources_sync"
+type = "required"
+versionRange = "[${rosetta},)"
 ordering = "NONE"
 side = "BOTH"

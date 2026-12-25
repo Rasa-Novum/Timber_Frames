@@ -25,7 +25,7 @@ public final class TimberFrameDebugRenderer {
 
     public static void render(PoseStack poseStack) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!showDebugScreen(minecraft)) return;
+        if (!ClientCompat.showDebugScreen(minecraft)) return;
         if (!(minecraft.level != null && minecraft.hitResult instanceof BlockHitResult hit
                 && hit.getType() == HitResult.Type.BLOCK)) return;
 
@@ -40,7 +40,7 @@ public final class TimberFrameDebugRenderer {
         Direction face = hit.getDirection();
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        Vec3 camera = ClientCompat.cameraPosition(minecraft.gameRenderer.getMainCamera());
+        Vec3 camera = ClientCompat.cameraPosition(ClientCompat.mainCamera(minecraft));
 
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
@@ -57,14 +57,6 @@ public final class TimberFrameDebugRenderer {
         poseStack.popPose();
 
         buffers.endBatch(RenderType.lines());
-    }
-
-    private static boolean showDebugScreen(Minecraft minecraft) {
-        //? if <1.21 {
-        /*return minecraft.options.renderDebug;
-        *///?} else {
-        return minecraft.getDebugOverlay().showDebugScreen();
-        //?}
     }
 
     private static void drawGroup(PoseStack poseStack, VertexConsumer lines, BlockPos blockPos,

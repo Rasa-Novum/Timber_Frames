@@ -23,7 +23,7 @@ import net.rasanovum.timberframes.block.entity.TimberFrameBlockEntity;
 import net.rasanovum.timberframes.items.TimberFrameItem;
 import net.rasanovum.timberframes.storage.TimberData;
 import net.rasanovum.timberframes.storage.TimberDataManager;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -46,7 +46,7 @@ public final class ForgeTimberFrameBakedModel implements BakedModel {
     private static final ModelProperty<RenderData> RENDER_DATA = new ModelProperty<>();
     private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
     private static final ResourceLocation PLASTER_TEXTURE =
-            VersionUtils.getLocation("timber_frames", "block/plaster_white");
+            RegistryCompat.getLocation("timber_frames", "block/plaster_white");
 
     private final BakedModel originalModel;
     @Nullable
@@ -206,18 +206,30 @@ public final class ForgeTimberFrameBakedModel implements BakedModel {
         };
     }
 
+    public static TextureAtlasSprite resolveSprite(ResourceLocation timberId) {
+        return sprite(timberId);
+    }
+
+    public static boolean isMissingSprite(TextureAtlasSprite sprite) {
+        return isMissing(sprite);
+    }
+
     private static TextureAtlasSprite sprite(ResourceLocation textureId) {
         if (BuiltInRegistries.BLOCK.containsKey(textureId)) {
-            Block block = BuiltInRegistries.BLOCK.get(textureId);
-            TextureAtlasSprite particle = Minecraft.getInstance().getBlockRenderer()
-                    .getBlockModel(block.defaultBlockState())
-                    .getParticleIcon();
-            if (!isMissing(particle)) return particle;
+            try {
+                Block block = BuiltInRegistries.BLOCK.get(textureId);
+                TextureAtlasSprite particle = Minecraft.getInstance().getBlockRenderer()
+                        .getBlockModel(block.defaultBlockState())
+                        .getParticleIcon();
+                if (!isMissing(particle)) return particle;
+            } catch (RuntimeException ignored) {
+                // Fall back to direct block atlas lookup if a third-party baked model throws.
+            }
         }
 
         ResourceLocation resolved = textureId.getPath().startsWith("block/")
                 ? textureId
-                : VersionUtils.getLocation(textureId.getNamespace(), "block/" + textureId.getPath());
+                : RegistryCompat.getLocation(textureId.getNamespace(), "block/" + textureId.getPath());
         return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(resolved);
     }
 

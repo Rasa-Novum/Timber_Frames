@@ -2,12 +2,12 @@ package net.rasanovum.timberframes;
 
 import net.minecraft.resources.ResourceLocation;
 import net.rasanovum.runeweaver.rosetta.AssetChannel;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 
 import java.util.Arrays;
 import java.util.Map;
 
-/** Server-owned Timber Frames presentation assets shared with clients through Runeweaver Rosetta. */
+/** Server-owned Timber Frames presentation assets shared with clients through Rosetta. */
 public final class TimberFrameAssets {
     private static final int MAX_NAME_ASSET_BYTES = 64 * 1024;
     private static final int MAX_NAME_TOTAL_BYTES = 512 * 1024;
@@ -90,6 +90,6 @@ public final class TimberFrameAssets {
     }
 
     private static ResourceLocation id(String path) {
-        return VersionUtils.getLocation(TimberFrames.MODID, path);
+        return RegistryCompat.getLocation(TimberFrames.MODID, path);
     }
 }

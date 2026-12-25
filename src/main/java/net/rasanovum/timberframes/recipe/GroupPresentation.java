@@ -2,7 +2,7 @@ package net.rasanovum.timberframes.recipe;
 
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 
 /** Optional client-facing presentation metadata attached to a generated group. */
 record GroupPresentation(ResourceLocation nameProfile, ResourceLocation backgroundTexture) {
@@ -13,20 +13,20 @@ record GroupPresentation(ResourceLocation nameProfile, ResourceLocation backgrou
         if (display == null) return new GroupPresentation(groupId, null);
 
         ResourceLocation nameProfile = display.has("name_profile")
-                ? VersionUtils.getLocation(display.get("name_profile").getAsString())
+                ? RegistryCompat.getLocation(display.get("name_profile").getAsString())
                 : groupId;
         if (!display.has("background_texture")) {
             return new GroupPresentation(nameProfile, null);
         }
 
-        ResourceLocation background = VersionUtils.getLocation(
+        ResourceLocation background = RegistryCompat.getLocation(
                 display.get("background_texture").getAsString()
         );
         String path = background.getPath();
         if (!path.startsWith("block/")) {
             if (!path.startsWith(BACKGROUND_ASSET_FOLDER)) path = BACKGROUND_ASSET_FOLDER + path;
             if (!path.endsWith(".png")) path += ".png";
-            background = VersionUtils.getLocation(background.getNamespace(), path);
+            background = RegistryCompat.getLocation(background.getNamespace(), path);
         }
         return new GroupPresentation(nameProfile, background);
     }

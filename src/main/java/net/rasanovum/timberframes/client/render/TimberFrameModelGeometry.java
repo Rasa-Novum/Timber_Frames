@@ -6,7 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.rasanovum.timberframes.block.TimberFrameBlock;
 import net.rasanovum.timberframes.storage.TimberData;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -14,7 +14,7 @@ import java.util.List;
 
 /** Loader-neutral rasterization */
 final class TimberFrameModelGeometry {
-    static final ResourceLocation DEFAULT_TIMBER_ID = VersionUtils.getLocation("minecraft:stripped_oak_log");
+    static final ResourceLocation DEFAULT_TIMBER_ID = RegistryCompat.getLocation("minecraft:stripped_oak_log");
 
     private static final int FACE_PIXELS = 16;
     private static final int LAST_PIXEL = FACE_PIXELS - 1;

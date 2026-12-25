@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.rasanovum.timberframes.TimberFrames;
 import net.rasanovum.timberframes.recipe.RecipeGenerator;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 
 //? if <1.21 {
 /*import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
@@ -78,7 +78,7 @@ public final class TimberFrameBackgrounds {
         String path = assetId.getPath().endsWith(".png")
                 ? assetId.getPath().substring(0, assetId.getPath().length() - ".png".length())
                 : assetId.getPath();
-        return VersionUtils.getLocation(
+        return RegistryCompat.getLocation(
                 TimberFrames.MODID, "dynamic_backgrounds/" + assetId.getNamespace() + "/" + path
         );
     }

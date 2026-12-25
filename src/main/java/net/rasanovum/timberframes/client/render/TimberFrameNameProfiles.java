@@ -5,7 +5,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
 import net.rasanovum.timberframes.TimberFrameAssets;
 import net.rasanovum.timberframes.items.TimberFrameItem;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,6 +25,7 @@ public final class TimberFrameNameProfiles {
         Map<ResourceLocation, Candidate> candidates = new LinkedHashMap<>();
         for (Map.Entry<ResourceLocation, byte[]> entry : TimberFrameAssets.getNameAssets().entrySet()) {
             ProfileId id = parseId(entry.getKey());
+            if (id == null) continue;
             if (!id.locale().equals(locale) && !id.locale().equals("en_us")) continue;
 
             int priority = id.locale().equals(locale) ? 0 : 1;
@@ -61,7 +62,7 @@ public final class TimberFrameNameProfiles {
         int separator = relative.indexOf('/');
         if (separator <= 0 || separator == relative.length() - 1) return null;
         return new ProfileId(
-                VersionUtils.getLocation(assetId.getNamespace(), relative.substring(separator + 1)),
+                RegistryCompat.getLocation(assetId.getNamespace(), relative.substring(separator + 1)),
                 relative.substring(0, separator)
         );
     }

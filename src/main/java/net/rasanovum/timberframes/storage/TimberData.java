@@ -13,11 +13,7 @@ import java.util.Objects;
 import java.util.List;
 
 /**
- * Authoritative authored timber geometry for one server chunk.
- *
- * <p>The endpoints are absolute integer world-grid points. A chunk stores
- * every normalized segment that touches it, so the same segment can appear in
- * more than one chunk when it lies on a boundary.</p>
+ * Timber geometry for one server chunk.
  */
 public record TimberData(List<TimberLine> lines) {
     public static final Codec<TimberData> CODEC = TimberLine.CODEC.listOf().xmap(TimberData::new, TimberData::lines);

@@ -36,7 +36,6 @@ public class TimberFrames {
 
         ContentInit.register(registrationContext);
         DataInit.load();
-        RecipeGenerator.register();
         TimberFrameAssets.initialize();
         PacketRegistration.initCommon();
         RosettaEntrypoints.register(new Hooks());
@@ -65,10 +64,6 @@ public class TimberFrames {
     public static void onServerStop() {
         TimberDataManager.clearServerState();
         currentServer = null;
-    }
-
-    public static void onDataPackReload(MinecraftServer server) {
-        RecipeGenerator.prepareForNextReload();
     }
 
     public static void onTimberIdsChanged() {
@@ -103,7 +98,6 @@ public class TimberFrames {
                 @Override public void onChunkUnwatched(ServerPlayer player, ServerLevel level, ChunkPos chunkPos) { TimberFrames.onChunkUnwatched(player, level, chunkPos); }
                 @Override public void onServerStarting(MinecraftServer server) { TimberFrames.onServerStart(server); }
                 @Override public void onServerStopping(MinecraftServer server) { TimberFrames.onServerStop(); }
-                @Override public void onDataPackReload(MinecraftServer server) { TimberFrames.onDataPackReload(server); }
             };
         }
 

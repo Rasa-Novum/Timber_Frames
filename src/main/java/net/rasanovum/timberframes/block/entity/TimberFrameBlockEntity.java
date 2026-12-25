@@ -8,8 +8,10 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.timberframes.init.ContentInit;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,7 +24,8 @@ import net.rasanovum.timberframes.client.render.ForgeTimberFrameBakedModel;
 *///?}
 
 public class TimberFrameBlockEntity extends BlockEntity {
-    private ResourceLocation timberId = net.rasanovum.timberframes.util.VersionUtils.getLocation("minecraft:stripped_oak_log");
+    private static final ResourceLocation DEFAULT_TIMBER_ID = RegistryCompat.getLocation("minecraft:stripped_oak_log");
+    private ResourceLocation timberId = DEFAULT_TIMBER_ID;
 
     public TimberFrameBlockEntity(BlockPos pos, BlockState state) {
         super(ContentInit.TIMBER_FRAME_ENTITY.get(), pos, state);
@@ -65,7 +68,18 @@ public class TimberFrameBlockEntity extends BlockEntity {
 
     private void loadTimberId(CompoundTag tag) {
         if (tag.contains("timber_id")) {
-            this.timberId = net.rasanovum.timberframes.util.VersionUtils.getLocation(tag.getString("timber_id"));
+            ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("timber_id"));
+            ResourceLocation resolved = parsed != null ? parsed : DEFAULT_TIMBER_ID;
+            boolean changed = !resolved.equals(this.timberId);
+            this.timberId = resolved;
+            if (changed && level != null && level.isClientSide) {
+                //? if forge {
+                /*requestModelDataUpdate();
+                *///?} else if neoforge {
+                /*requestModelDataUpdate();
+                *///?}
+                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);
+            }
         }
     }
 

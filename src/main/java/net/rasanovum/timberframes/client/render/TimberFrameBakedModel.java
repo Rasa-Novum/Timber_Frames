@@ -26,7 +26,7 @@ import net.rasanovum.timberframes.block.entity.TimberFrameBlockEntity;
 import net.rasanovum.timberframes.items.TimberFrameItem;
 import net.rasanovum.timberframes.storage.TimberDataManager;
 import net.rasanovum.timberframes.TimberFrames;
-import net.rasanovum.timberframes.util.VersionUtils;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,10 +48,6 @@ public final class TimberFrameBakedModel implements BakedModel, FabricBakedModel
     public static void clearBlockSpriteCache() {
         BLOCK_SPRITES.clear();
         MISSING_SPRITES_LOGGED.clear();
-    }
-
-    public static void registerBlockSprite(ResourceLocation blockId, TextureAtlasSprite sprite) {
-        BLOCK_SPRITES.put(blockId, sprite);
     }
 
     @Override
@@ -110,23 +106,31 @@ public final class TimberFrameBakedModel implements BakedModel, FabricBakedModel
         emitter.cullFace(direction).nominalFace(direction).emit();
     }
 
+    public static TextureAtlasSprite resolveSprite(ResourceLocation timberId) {
+        return getSprite(timberId);
+    }
+
+    public static boolean isMissingSprite(TextureAtlasSprite sprite) {
+        return isMissing(sprite);
+    }
+
     private static boolean isMissing(TextureAtlasSprite sprite) {
         return sprite == null || sprite.contents().name().getPath().contains("missingno");
     }
 
     private static TextureAtlasSprite getSprite(ResourceLocation timberId) {
         TextureAtlasSprite sprite = BLOCK_SPRITES.get(timberId);
-        if (isMissing(sprite)) {
-            sprite = null;
+        if (!isMissing(sprite)) {
+            return sprite;
         }
-        if (sprite == null) {
-            sprite = getBakedBlockSprite(timberId);
-        }
+        sprite = getBakedBlockSprite(timberId);
         if (isMissing(sprite)) {
             sprite = Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
-                    .apply(VersionUtils.getLocation(timberId.getNamespace(), "block/" + timberId.getPath()));
+                    .apply(RegistryCompat.getLocation(timberId.getNamespace(), "block/" + timberId.getPath()));
         }
-        if (isMissing(sprite) && MISSING_SPRITES_LOGGED.add(timberId)) {
+        if (!isMissing(sprite)) {
+            BLOCK_SPRITES.put(timberId, sprite);
+        } else if (MISSING_SPRITES_LOGGED.add(timberId)) {
             TimberFrames.LOGGER.warn("No baked timber sprite registered for {}", timberId);
         }
         return sprite;
@@ -134,10 +138,14 @@ public final class TimberFrameBakedModel implements BakedModel, FabricBakedModel
 
     private static TextureAtlasSprite getBakedBlockSprite(ResourceLocation timberId) {
         if (!BuiltInRegistries.BLOCK.containsKey(timberId)) return null;
-        Block block = BuiltInRegistries.BLOCK.get(timberId);
-        return Minecraft.getInstance().getBlockRenderer()
-                .getBlockModel(block.defaultBlockState())
-                .getParticleIcon();
+        try {
+            Block block = BuiltInRegistries.BLOCK.get(timberId);
+            return Minecraft.getInstance().getBlockRenderer()
+                    .getBlockModel(block.defaultBlockState())
+                    .getParticleIcon();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     @Override public List<BakedQuad> getQuads(BlockState state, Direction face, RandomSource random) {

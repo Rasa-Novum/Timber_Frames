@@ -3,18 +3,17 @@ package net.rasanovum.timberframes.recipe;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.rasanovum.runeweaver.Runeweaver;
-import net.rasanovum.runeweaver.enums.ErrorPolicy;
-import net.rasanovum.runeweaver.enums.Lifetime;
-import net.rasanovum.runeweaver.util.Index;
-import net.rasanovum.runeweaver.util.functions.Event;
-import net.rasanovum.timberframes.TimberFrameAssets;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.timberframes.TimberFrames;
-import net.rasanovum.timberframes.util.VersionUtils;
 
+import java.io.IOException;
+import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -22,65 +21,30 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class RecipeGenerator {
-    //? if <1.21 {
-    /*private static final Index GENERATOR_RESOURCE = new Index("timber_frames:recipes/timber_frame_generator");
-    *///?} else {
-    private static final Index GENERATOR_RESOURCE = new Index("timber_frames:recipe/timber_frame_generator");
-    //?}
-
     private static final String BLOCK_TAG_PREFIX = "tags/block/";
     private static final String ITEM_TAG_PREFIX = "tags/item/";
     private static final String PLURAL_BLOCK_TAG_PREFIX = "tags/blocks/";
     private static final String PLURAL_ITEM_TAG_PREFIX = "tags/items/";
-    //? if <1.21 {
-    /*private static final String GROUP_RESOURCE_PREFIX = "recipes/timber_frame_groups/";
-    *///?} else {
-    private static final String GROUP_RESOURCE_PREFIX = "recipe/timber_frame_groups/";
-    //?}
+    private static final String GROUP_RESOURCE_PREFIX = "timber_frame_groups/";
+    private static final String LEGACY_GROUP_RESOURCE_PREFIX = "recipe/timber_frame_groups/";
+    private static final String PLURAL_LEGACY_GROUP_RESOURCE_PREFIX = "recipes/timber_frame_groups/";
     private static final Map<ResourceLocation, List<String>> BLOCK_TAGS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, List<String>> ITEM_TAGS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, GroupDefinition> GROUPS = new ConcurrentHashMap<>();
     private static final Object TAG_STATE_LOCK = new Object();
-    private static volatile CompletableFuture<Void> tagsReady = new CompletableFuture<>();
-    private static volatile boolean resetOnNextTagPass;
     private static volatile List<TimberVariant> timberVariants = List.of();
     private static volatile Map<ResourceLocation, ResourceLocation> backgroundTextures = Map.of();
     private static volatile long variantRevision;
     private static volatile Runnable clientRefresh = () -> {};
-    private static boolean registered;
 
-    private RecipeGenerator() {
-    }
-
-    public static void register() {
-        if (registered) return;
-        registered = true;
-
-        register(Runeweaver.DEFAULT_PRIORITY, "timber_frames:collect_log_tags",
-                RecipeGenerator::isTagResource, RecipeGenerator::collectTag);
-        register(Runeweaver.DEFAULT_PRIORITY, "timber_frames:collect_timber_groups",
-                RecipeGenerator::isGroupResource, RecipeGenerator::collectGroup);
-        register(Runeweaver.DEFAULT_PRIORITY + 1, "timber_frames:finish_collecting_log_tags",
-                RecipeGenerator::isTagResource, context -> tagsReady.complete(null));
-        register(Runeweaver.DEFAULT_PRIORITY + 2, "timber_frames:generate_recipes",
-                RecipeGenerator::isGeneratorResource, RecipeGenerator::generateRecipes);
-    }
-
-    private static void register(int priority, String name, Predicate<Index> filter,
-                                 Event<JsonElement> event) {
-        Runeweaver.registerEvent(priority, Lifetime.PERSISTENT, ErrorPolicy.THROW, name, filter, event);
-    }
+    private RecipeGenerator() {}
 
     public static List<ResourceLocation> getTimberIds() {
         return timberVariants.stream().map(TimberVariant::timberId).distinct().toList();
@@ -107,12 +71,80 @@ public final class RecipeGenerator {
         clientRefresh = refresh != null ? refresh : () -> {};
     }
 
-    public static void prepareForNextReload() {
-        resetOnNextTagPass = true;
+    /**
+     * Reads Timber Frames' private metadata and injects only valid recipe JSON
+     * into RecipeManager's prepared recipe map before Minecraft parses it.
+     * This avoids relying on another mod preserving a resource-map
+     * mutation when it wraps the recipe reload.
+     */
+    public static void generateRecipes(ResourceManager resourceManager, Map<ResourceLocation, JsonElement> recipes) {
+        resetState();
+        collectResources(resourceManager);
+        recipes.entrySet().removeIf(entry -> entry.getKey().getPath().startsWith(GROUP_RESOURCE_PREFIX));
+
+        List<Variant> variants = new ArrayList<>();
+        Set<ResourceLocation> allTargetTagBlocks = new LinkedHashSet<>();
+        Set<ResourceLocation> allInputTagItems = new LinkedHashSet<>();
+        GROUPS.entrySet().stream()
+                .sorted((a, b) -> a.getKey().toString().compareTo(b.getKey().toString()))
+                .forEach(entry -> addGroupVariants(entry.getKey(), entry.getValue(), variants, allTargetTagBlocks, allInputTagItems));
+
+        setTimberVariants(variants.stream()
+                .map(variant -> new TimberVariant(
+                        variant.timberId(), variant.ingredientIds(),
+                        variant.presentation().nameProfile(), variant.presentation().backgroundTexture()
+                ))
+                .toList());
+        TimberFrameDebug.logVariants(timberVariants, allTargetTagBlocks, allInputTagItems);
+        for (Variant variant : variants) {
+            recipes.put(
+                    recipeId(variant.groupId(), variant.timberId()),
+                    createRecipeJson(variant.ingredientIds(), variant.timberId())
+            );
+        }
+
+        TimberFrames.LOGGER.info("Generated {} dynamic timber frame recipes from {} datapack groups.", variants.size(), GROUPS.size());
+        clientRefresh.run();
+        TimberFrames.onTimberIdsChanged();
     }
 
-    private static boolean isTagResource(Index index) {
-        return tagPrefix(index.id().getPath()) != null;
+    private static void collectResources(ResourceManager resourceManager) {
+        for (String prefix : List.of(BLOCK_TAG_PREFIX, ITEM_TAG_PREFIX, PLURAL_BLOCK_TAG_PREFIX, PLURAL_ITEM_TAG_PREFIX)) {
+            resourceManager.listResourceStacks(prefix.substring(0, prefix.length() - 1), id -> id.getPath().endsWith(".json"))
+                    .forEach((id, resources) -> resources.forEach(resource -> {
+                        try {
+                            collectTag(id, readJson(id, resource));
+                        } catch (RuntimeException exception) {
+                            TimberFrames.LOGGER.warn("Skipping unreadable tag resource {}: {}", id, exception.getMessage());
+                        }
+                    }));
+        }
+
+        collectGroupResources(resourceManager, GROUP_RESOURCE_PREFIX);
+        collectGroupResources(resourceManager, LEGACY_GROUP_RESOURCE_PREFIX);
+        collectGroupResources(resourceManager, PLURAL_LEGACY_GROUP_RESOURCE_PREFIX);
+    }
+
+    private static void collectGroupResources(ResourceManager resourceManager, String resourcePrefix) {
+        resourceManager.listResources(
+                        resourcePrefix.substring(0, resourcePrefix.length() - 1),
+                        id -> id.getPath().endsWith(".json")
+                )
+                .forEach((id, resource) -> collectGroup(id, readJson(id, resource), resourcePrefix));
+    }
+
+    private static JsonObject readJson(ResourceLocation resourceId, Resource resource) {
+        try (Reader reader = resource.openAsReader()) {
+            JsonElement json = JsonParser.parseReader(reader);
+            if (!json.isJsonObject()) {
+                throw new IllegalArgumentException("must contain a JSON object");
+            }
+            return json.getAsJsonObject();
+        } catch (IOException | RuntimeException exception) {
+            throw new IllegalArgumentException(
+                    "Unable to read Timber Frames resource " + resourceId, exception
+            );
+        }
     }
 
     private static String tagPrefix(String path) {
@@ -123,66 +155,75 @@ public final class RecipeGenerator {
         return null;
     }
 
-    private static boolean isGroupResource(Index index) {
-        String path = index.id().getPath();
-        return path.startsWith(GROUP_RESOURCE_PREFIX);
-    }
-
-    private static void resetForNextReloadIfNeeded() {
-        if (!resetOnNextTagPass) return;
+    private static void resetState() {
         synchronized (TAG_STATE_LOCK) {
-            if (!resetOnNextTagPass) return;
             BLOCK_TAGS.clear();
             ITEM_TAGS.clear();
             GROUPS.clear();
             setTimberVariants(List.of());
-            tagsReady = new CompletableFuture<>();
-            resetOnNextTagPass = false;
         }
     }
 
-    private static void collectTag(net.rasanovum.runeweaver.EventContext<JsonElement> context) {
-        resetForNextReloadIfNeeded();
-
-        String path = context.getIndex().id().getPath();
+    private static void collectTag(ResourceLocation resourceId, JsonObject json) {
+        String path = resourceId.getPath();
         String prefix = tagPrefix(path);
         if (prefix == null) return;
-        boolean blockTag = prefix.equals(BLOCK_TAG_PREFIX)
-                || prefix.equals(PLURAL_BLOCK_TAG_PREFIX);
-        ResourceLocation tagId = VersionUtils.getLocation(
-                context.getIndex().id().getNamespace(),
-                path.substring(prefix.length())
-        );
+        boolean blockTag = prefix.equals(BLOCK_TAG_PREFIX) || prefix.equals(PLURAL_BLOCK_TAG_PREFIX);
+        String tagPath = path.substring(prefix.length());
+        if (tagPath.endsWith(".json")) {
+            tagPath = tagPath.substring(0, tagPath.length() - ".json".length());
+        }
+        ResourceLocation tagId = RegistryCompat.getLocation(resourceId.getNamespace(), tagPath);
 
         Map<ResourceLocation, List<String>> tags = blockTag ? BLOCK_TAGS : ITEM_TAGS;
         List<String> values = tags.computeIfAbsent(tagId, ignored -> new CopyOnWriteArrayList<>());
-        JsonObject json = context.getFile().getAsJsonObject();
-        if (json.has("replace") && json.get("replace").getAsBoolean()) {
+        JsonElement replaceElement = json.get("replace");
+        if (replaceElement != null && replaceElement.isJsonPrimitive() && replaceElement.getAsJsonPrimitive().isBoolean()
+                && replaceElement.getAsBoolean()) {
             values.clear();
         }
 
-        if (!json.has("values")) return;
-        for (JsonElement value : json.getAsJsonArray("values")) {
-            String id = value.isJsonObject()
-                    ? value.getAsJsonObject().get("id").getAsString()
-                    : value.getAsString();
-            values.add(id);
+        JsonElement valuesElement = json.get("values");
+        if (valuesElement == null) return;
+        if (!valuesElement.isJsonArray()) {
+            TimberFrames.LOGGER.warn("Skipping malformed tag resource {}: 'values' is not an array", resourceId);
+            return;
+        }
+        for (JsonElement value : valuesElement.getAsJsonArray()) {
+            String id = extractTagEntryId(value);
+            if (id != null && !id.isBlank()) {
+                values.add(id);
+            } else {
+                TimberFrames.LOGGER.warn("Skipping malformed entry in tag resource {}: {}", resourceId, value);
+            }
         }
     }
 
-    private static void collectGroup(net.rasanovum.runeweaver.EventContext<JsonElement> context) {
-        resetForNextReloadIfNeeded();
+    private static String extractTagEntryId(JsonElement value) {
+        if (value == null || value.isJsonNull()) return null;
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+            return value.getAsString();
+        }
+        if (value.isJsonObject()) {
+            JsonElement idElement = value.getAsJsonObject().get("id");
+            if (idElement != null && idElement.isJsonPrimitive() && idElement.getAsJsonPrimitive().isString()) {
+                return idElement.getAsString();
+            }
+        }
+        return null;
+    }
 
-        String path = context.getIndex().id().getPath();
-        String groupPath = path.substring(GROUP_RESOURCE_PREFIX.length());
+    private static void collectGroup(ResourceLocation resourceId, JsonObject json,
+                                     String resourcePrefix) {
+        String path = resourceId.getPath();
+        String groupPath = path.substring(resourcePrefix.length());
         if (groupPath.endsWith(".json")) {
             groupPath = groupPath.substring(0, groupPath.length() - ".json".length());
         }
-        ResourceLocation groupId = VersionUtils.getLocation(
-                context.getIndex().id().getNamespace(), groupPath
+        ResourceLocation groupId = RegistryCompat.getLocation(
+                resourceId.getNamespace(), groupPath
         );
 
-        JsonObject json = context.getFile().getAsJsonObject();
         GROUPS.put(groupId, new GroupDefinition(
                 readTagIds(json, "target", "block_tag", groupId),
                 readTagIds(json, "inputs", "item_tag", groupId),
@@ -190,11 +231,9 @@ public final class RecipeGenerator {
                 readPatterns(json, "inputs", groupId),
                 GroupPresentation.read(json, groupId)
         ));
-        context.markForDeletion(true);
     }
 
-    private static List<ResourceLocation> readTagIds(JsonObject group, String selectorName,
-                                                     String fieldName, ResourceLocation groupId) {
+    private static List<ResourceLocation> readTagIds(JsonObject group, String selectorName, String fieldName, ResourceLocation groupId) {
         JsonObject selector = required(group, selectorName, groupId, selectorName, JsonObject.class);
         JsonArray alternatives = required(selector, "any", groupId, selectorName + ".any", JsonArray.class);
         if (alternatives.isEmpty()) {
@@ -211,7 +250,7 @@ public final class RecipeGenerator {
                     selectorName + ".any[" + i + "]." + fieldName
             );
             try {
-                tagIds.add(VersionUtils.getLocation(tagId));
+                tagIds.add(RegistryCompat.getLocation(tagId));
             } catch (IllegalArgumentException exception) {
                 throw schemaError(
                         groupId, selectorName + ".any[" + i + "]." + fieldName,
@@ -222,8 +261,7 @@ public final class RecipeGenerator {
         return List.copyOf(tagIds);
     }
 
-    private static List<GlobPattern> readPatterns(JsonObject group, String selectorName,
-                                                  ResourceLocation groupId) {
+    private static List<GlobPattern> readPatterns(JsonObject group, String selectorName, ResourceLocation groupId) {
         JsonObject match = required(group, "match", groupId, "match", JsonObject.class);
         JsonArray patterns = required(match, selectorName, groupId, "match." + selectorName, JsonArray.class);
         if (patterns.isEmpty()) {
@@ -248,8 +286,8 @@ public final class RecipeGenerator {
     }
 
     private static <T extends JsonElement> T required(JsonObject parent, String field,
-                                                       ResourceLocation groupId, String fieldPath,
-                                                       Class<T> type) {
+                                                      ResourceLocation groupId, String fieldPath,
+                                                      Class<T> type) {
         JsonElement value = parent.get(field);
         if (value == null || !type.isInstance(value)) {
             throw schemaError(groupId, fieldPath, "must be a " + type.getSimpleName());
@@ -266,66 +304,20 @@ public final class RecipeGenerator {
         return value.getAsString();
     }
 
-    private static IllegalArgumentException schemaError(ResourceLocation groupId,
-                                                        String fieldPath, String detail) {
-        return new IllegalArgumentException(
-                "Invalid Timber Frames group " + groupId + ": " + fieldPath + " " + detail
-        );
-    }
-
-    private static boolean isGeneratorResource(Index index) {
-        return index.idEquals(GENERATOR_RESOURCE);
-    }
-
-    private static void generateRecipes(net.rasanovum.runeweaver.EventContext<JsonElement> context) {
-        awaitTags();
-
-        List<Variant> variants = new ArrayList<>();
-        GROUPS.entrySet().stream()
-                .sorted((a, b) -> a.getKey().toString().compareTo(b.getKey().toString()))
-                .forEach(entry -> addGroupVariants(entry.getKey(), entry.getValue(), variants));
-
-        setTimberVariants(variants.stream()
-                .map(variant -> new TimberVariant(
-                        variant.timberId(), variant.ingredientIds(),
-                        variant.presentation().nameProfile(), variant.presentation().backgroundTexture()
-                ))
-                .toList());
-        for (Variant variant : variants) {
-            context.createResource(
-                    new Index(recipeId(variant.groupId(), variant.timberId()).toString()),
-                    createRecipeJson(variant.ingredientIds(), variant.timberId())
-            );
-        }
-
-        context.markForDeletion(true);
-        TimberFrames.LOGGER.info(
-                "Generated {} dynamic timber frame recipes from {} datapack groups.",
-                variants.size(), GROUPS.size()
-        );
-        TimberFrames.onTimberIdsChanged();
-    }
-
-    private static void awaitTags() {
-        try {
-            tagsReady.get(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for block and item tags", e);
-        } catch (TimeoutException | ExecutionException e) {
-            throw new IllegalStateException("Unable to collect block and item tags", e);
-        }
+    private static IllegalArgumentException schemaError(ResourceLocation groupId, String fieldPath, String detail) {
+        return new IllegalArgumentException("Invalid Timber Frames group " + groupId + ": " + fieldPath + " " + detail);
     }
 
     private static void addGroupVariants(ResourceLocation groupId, GroupDefinition group,
-                                         List<Variant> variants) {
-        Set<ResourceLocation> targetMembers = resolveTags(
-                group.targetTags(), BLOCK_TAGS, BuiltInRegistries.BLOCK::containsKey
+                                         List<Variant> variants,
+                                         Set<ResourceLocation> allTargetTagBlocks,
+                                         Set<ResourceLocation> allInputTagItems) {
+        Set<ResourceLocation> targetMembers = resolveTags(group.targetTags(), BLOCK_TAGS, BuiltInRegistries.BLOCK::containsKey);
+        Set<ResourceLocation> inputMembers = new LinkedHashSet<>(
+                resolveTags(group.inputTags(), ITEM_TAGS, BuiltInRegistries.ITEM::containsKey)
         );
-        Set<ResourceLocation> inputMembers = resolveTags(
-                group.inputTags(), ITEM_TAGS, BuiltInRegistries.ITEM::containsKey
-        );
-
+        allTargetTagBlocks.addAll(targetMembers);
+        allInputTagItems.addAll(inputMembers);
         Map<String, TargetMatch> targetsByFamily = new LinkedHashMap<>();
         List<ResourceLocation> ignoredTargets = new ArrayList<>();
         for (ResourceLocation targetId : targetMembers) {
@@ -399,14 +391,14 @@ public final class RecipeGenerator {
         backgroundTextures = timberVariants.stream()
                 .filter(variant -> variant.backgroundTexture() != null)
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(
-                        TimberVariant::timberId, TimberVariant::backgroundTexture
+                        TimberVariant::timberId, TimberVariant::backgroundTexture, (first, second) -> first
                 ));
         variantRevision++;
     }
 
     private static Set<ResourceLocation> resolveTags(List<ResourceLocation> tagIds,
-                                                      Map<ResourceLocation, List<String>> tags,
-                                                      Predicate<ResourceLocation> isRegistered) {
+                                                     Map<ResourceLocation, List<String>> tags,
+                                                     Predicate<ResourceLocation> isRegistered) {
         Set<ResourceLocation> resolved = new LinkedHashSet<>();
         for (ResourceLocation tagId : tagIds) {
             List<String> values = tags.get(tagId);
@@ -417,23 +409,20 @@ public final class RecipeGenerator {
         return resolved;
     }
 
-    private static Set<ResourceLocation> resolve(List<String> values,
-                                                  Map<ResourceLocation, List<String>> tags,
-                                                  Set<ResourceLocation> resolving,
-                                                  Predicate<ResourceLocation> isRegistered) {
+    private static Set<ResourceLocation> resolve(List<String> values, Map<ResourceLocation, List<String>> tags, Set<ResourceLocation> resolving, Predicate<ResourceLocation> isRegistered) {
         Set<ResourceLocation> resolved = new LinkedHashSet<>();
         for (String value : values) {
             if (value.startsWith("#")) {
-                ResourceLocation tagId = VersionUtils.getLocation(value.substring(1));
-                if (!resolving.add(tagId)) continue;
+                ResourceLocation tagId = ResourceLocation.tryParse(value.substring(1));
+                if (tagId == null || !resolving.add(tagId)) continue;
                 List<String> nested = tags.get(tagId);
                 if (nested != null) {
                     resolved.addAll(resolve(nested, tags, resolving, isRegistered));
                 }
                 resolving.remove(tagId);
             } else {
-                ResourceLocation memberId = VersionUtils.getLocation(value);
-                if (isRegistered.test(memberId)) {
+                ResourceLocation memberId = ResourceLocation.tryParse(value);
+                if (memberId != null && isRegistered.test(memberId)) {
                     resolved.add(memberId);
                 }
             }
@@ -442,18 +431,7 @@ public final class RecipeGenerator {
     }
 
     private static ResourceLocation recipeId(ResourceLocation groupId, ResourceLocation timberId) {
-        String recipeDirectory;
-        //? if <1.21 {
-        /*recipeDirectory = "recipes";
-        *///?} else {
-        recipeDirectory = "recipe";
-        //?}
-        return VersionUtils.getLocation(
-                TimberFrames.MODID,
-                recipeDirectory + "/timber_frame_"
-                        + groupId.getNamespace() + "_" + groupId.getPath()
-                        + "_" + timberId.getNamespace() + "_" + timberId.getPath()
-        );
+        return RegistryCompat.getLocation(TimberFrames.MODID, "timber_frame_" + groupId.getNamespace() + "_" + groupId.getPath() + "_" + timberId.getNamespace() + "_" + timberId.getPath());
     }
 
     private static JsonObject createRecipeJson(List<ResourceLocation> ingredientIds, ResourceLocation timberId) {
@@ -471,6 +449,7 @@ public final class RecipeGenerator {
         JsonArray sandOptions = new JsonArray();
         sandOptions.add(itemTag("minecraft:sand"));
         sandOptions.add(itemTag("c:sands"));
+        sandOptions.add(itemTag("forge:sand"));
         key.add("S", sandOptions);
         key.add("C", item("minecraft:clay"));
         JsonArray inputOptions = new JsonArray();
@@ -512,27 +491,21 @@ public final class RecipeGenerator {
         return tag;
     }
 
-    private record Variant(ResourceLocation groupId, GroupPresentation presentation,
-                           List<ResourceLocation> ingredientIds, ResourceLocation timberId) {
-    }
+    private record Variant(ResourceLocation groupId, GroupPresentation presentation, List<ResourceLocation> ingredientIds, ResourceLocation timberId) {}
 
-    public record TimberVariant(ResourceLocation timberId, List<ResourceLocation> ingredientIds,
-                                ResourceLocation nameProfile, ResourceLocation backgroundTexture) {
+    public record TimberVariant(ResourceLocation timberId, List<ResourceLocation> ingredientIds, ResourceLocation nameProfile, ResourceLocation backgroundTexture) {
         public TimberVariant {
             ingredientIds = List.copyOf(ingredientIds);
         }
     }
 
-    private record GroupDefinition(List<ResourceLocation> targetTags, List<ResourceLocation> inputTags,
-                                   List<GlobPattern> targetPatterns, List<GlobPattern> inputPatterns,
-                                   GroupPresentation presentation) {
+    private record GroupDefinition(List<ResourceLocation> targetTags, List<ResourceLocation> inputTags, List<GlobPattern> targetPatterns,
+                                   List<GlobPattern> inputPatterns, GroupPresentation presentation) {
     }
 
-    private record TargetMatch(ResourceLocation targetId, int patternPriority) {
-    }
+    private record TargetMatch(ResourceLocation targetId, int patternPriority) {}
 
-    private record GlobMatch(String familyKey, int patternPriority) {
-    }
+    private record GlobMatch(String familyKey, int patternPriority) {}
 
     private record GlobPattern(Pattern regex, int patternPriority) {
         private static GlobPattern compile(String source, int patternPriority) {
@@ -562,10 +535,7 @@ public final class RecipeGenerator {
 
         private GlobMatch match(ResourceLocation id) {
             Matcher matcher = regex.matcher(id.getPath());
-            return matcher.matches()
-                    ? new GlobMatch(id.getNamespace() + ":" + matcher.group(1), patternPriority)
-                    : null;
+            return matcher.matches() ? new GlobMatch(id.getNamespace() + ":" + matcher.group(1), patternPriority) : null;
         }
     }
-
 }

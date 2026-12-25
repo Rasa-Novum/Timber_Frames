@@ -13,7 +13,6 @@ import net.rasanovum.timberframes.block.TimberFrameBlock;
 import net.rasanovum.timberframes.block.entity.TimberFrameBlockEntity;
 import net.rasanovum.timberframes.items.BroadKnife;
 import net.rasanovum.timberframes.items.TimberFrameItem;
-import net.rasanovum.timberframes.recipe.RecipeGenerator;
 
 public final class ContentInit {
     private static final ModRegistrar REGISTRAR = new ModRegistrar(TimberFrames.MODID);
@@ -35,8 +34,8 @@ public final class ContentInit {
     static {
         REGISTRAR.creativeTab(CreativeModeTabs.TOOLS_AND_UTILITIES).add(BROAD_KNIFE);
         REGISTRAR.creativeTab(CreativeModeTabs.BUILDING_BLOCKS)
-                .addStacks("timber_frame_variants", output -> RecipeGenerator.getTimberIds()
-                        .forEach(id -> output.accept(TimberFrameItem.createVariantStack(id))));
+                .addStacks("timber_frame_variants", output -> TimberFrameItem.createVariantStacks().values()
+                        .forEach(output::accept));
     }
 
     private ContentInit() {}

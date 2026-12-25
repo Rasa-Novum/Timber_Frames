@@ -33,6 +33,10 @@ public record SyncTimberLinesS2C(
 
     public void handle(Level level, Player player) {
         if (level.isClientSide()) {
+            if (!lines.isEmpty()) {
+                net.rasanovum.timberframes.TimberFrames.LOGGER.debug(
+                        "Received {} saved timber lines in chunk {}", lines.size(), chunk);
+            }
             TimberDataManager.setClientChunkLines(dimension, chunk, lines);
         }
     }

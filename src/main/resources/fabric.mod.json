@@ -22,6 +22,15 @@
 	"entrypoints": {
 		"main": [
 			"net.rasanovum.timberframes.TimberFramesEntrypoint"
+		],
+		"emi": [
+			"net.rasanovum.timberframes.client.emi.TimberFrameEmiPlugin"
+		],
+		"rei_client": [
+			"net.rasanovum.timberframes.client.rei.TimberFrameReiPlugin"
+		],
+		"jei_mod_plugin": [
+			"net.rasanovum.timberframes.client.jei.TimberFrameJeiPlugin"
 		]
 	},
 	"depends": {
@@ -29,8 +38,10 @@
 		"fabricloader": ">=${fl}",
 		"fabric-api": ">=${fapi}",
 		"rosetta_library": ">=${rosetta}",
-		"runeweaver": ">=${runeweaver}",
-		"runeweaver_rosetta": ">=${runeweaver}"
+		"rosetta_networking": ">=${rosetta}",
+        "rosetta_attachments": ">=${rosetta}",
+        "rosetta_resources": ">=${rosetta}",
+		"rosetta_resources_sync": ">=${rosetta}"
 	},
 	"mixins": [
 		"${modId}.mixins.json"

@@ -1,136 +1,65 @@
 import net.fabricmc.loom.task.RemapJarTask
 import org.gradle.language.jvm.tasks.ProcessResources
-import org.gradle.api.artifacts.transform.TransformAction
-import org.gradle.api.artifacts.transform.TransformParameters
-import org.gradle.api.artifacts.type.ArtifactTypeDefinition
-import org.gradle.api.file.FileSystemLocation
-import org.gradle.api.provider.Provider
-import java.util.jar.Attributes
-import java.util.jar.JarEntry
-import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
-import java.util.jar.Manifest
-
-// TODO: Update loom to match Runeweaver
-abstract class RuneweaverLoomCompatibilityTransform : TransformAction<TransformParameters.None> {
-    @get:org.gradle.api.artifacts.transform.InputArtifact
-    abstract val inputArtifact: Provider<FileSystemLocation>
-
-    override fun transform(outputs: org.gradle.api.artifacts.transform.TransformOutputs) {
-        val input = inputArtifact.get().asFile
-        val output = outputs.file(input.nameWithoutExtension + "-loom-compatible.jar")
-
-        JarFile(input).use { inputJar ->
-            val manifest = (inputJar.manifest ?: Manifest()).apply {
-                mainAttributes.remove(Attributes.Name("Fabric-Loom-Version"))
-            }
-
-            JarOutputStream(output.outputStream(), manifest).use { outputJar ->
-                inputJar.entries().asSequence()
-                    .filterNot { entry ->
-                        entry.name == JarFile.MANIFEST_NAME ||
-                            entry.name.startsWith("META-INF/") &&
-                            (entry.name.endsWith(".SF") || entry.name.endsWith(".RSA") || entry.name.endsWith(".DSA"))
-                    }
-                    .forEach { entry ->
-                        outputJar.putNextEntry(JarEntry(entry.name).apply { setTime(entry.time) })
-                        if (!entry.isDirectory) {
-                            inputJar.getInputStream(entry).use { it.copyTo(outputJar) }
-                        }
-                        outputJar.closeEntry()
-                    }
-            }
-        }
-    }
-}
 
 plugins {
-    id("fabric-loom")
+    id("net.fabricmc.fabric-loom-remap")
     id("me.modmuss50.mod-publish-plugin")
 }
+
+apply(from = rootProject.file("gradle/rosetta-repositories.gradle.kts"))
+val rosettaDependencies = (extra["rosettaDependencies"] as List<*>).map { it as String }
 
 version = "${property("mod.version")}+${property("deps.minecraft")}-fabric"
 base.archivesName = property("mod.id") as String
 
 loom {
+    runs {
+        named("client") {
+            runDirectory.set(layout.projectDirectory.dir("run"))
+            systemProperties.put("sodium.checks.issue2561", "false")
+        }
+        named("server") { runDirectory.set(layout.projectDirectory.dir("run/server")) }
+    }
     mixin {
-        defaultRefmapName = "${property("mod.id")}.refmap.json"
         useLegacyMixinAp = true
+        defaultRefmapName = "${property("mod.id")}.refmap.json"
     }
     accessWidenerPath = rootProject.file("src/main/resources/${property("mod.id")}.accesswidener")
 }
 
 repositories {
-    mavenLocal()
-    maven("https://raw.githubusercontent.com/Rasa-Novum/runeweaver/maven/")
-    maven("https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
     maven("https://repo.sleeping.town/")
+    maven("https://maven.blamejared.com")
     maven("https://maven.terraformersmc.com/")
     maven("https://maven.shedaniel.me/")
     maven("https://api.modrinth.com/maven")
     maven("https://maven.parchmentmc.org")
     maven("https://modmaven.k-4u.nl/")
-    maven("https://jm.gserv.me/repository/maven-public/")
+    maven("https://jm.gserv.me/repository/maven-public/") { content { includeGroup("info.journeymap") } }
     maven("https://cursemaven.com")
     mavenCentral()
 }
 
-val runeweaverDependency = "com.rasanovum.runeweaver:runeweaver-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-val runeweaverRosettaDependency = "com.rasanovum.runeweaver:runeweaver-rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-val runeweaverCompatible = configurations.create("runeweaverCompatible") {
-    isCanBeResolved = true
-    isCanBeConsumed = false
-    attributes {
-        attribute(
-            ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
-            "runeweaver-loom-compatible"
-        )
-    }
-}
-
 dependencies {
-    registerTransform(RuneweaverLoomCompatibilityTransform::class) {
-        from.attribute(
-            ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
-            ArtifactTypeDefinition.JAR_TYPE
-        )
-        to.attribute(
-            ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE,
-            "runeweaver-loom-compatible"
-        )
-    }
-
-    val rosettaDependency = "com.rasanovum.rosetta:rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.rosetta")}"
-
     minecraft("com.mojang:minecraft:${property("deps.minecraft")}")
     mappings(loom.officialMojangMappings())
 
     modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
+    modRuntimeOnly("me.lucko:fabric-permissions-api:0.3.1")
+    val viewerMc = property("deps.minecraft")
+    val reiVersion = if (viewerMc == "1.20.1") "12.1.785" else "16.0.799"
+    modCompileOnly("dev.emi:emi-fabric:1.1.24+$viewerMc:api")
+    modCompileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:$reiVersion")
+    modCompileOnly("mezz.jei:jei-$viewerMc-fabric-api:${if (viewerMc == "1.20.1") "15.20.0.106" else "19.44.0.403"}")
 
-    modImplementation(rosettaDependency)
-    add(runeweaverCompatible.name, runeweaverDependency)
-    add(runeweaverCompatible.name, runeweaverRosettaDependency)
-    include(rosettaDependency)
-    include(runeweaverDependency)
-    include(runeweaverRosettaDependency)
-    modImplementation("maven.modrinth:sodium:${property("deps.sodium")}")
-    modImplementation("maven.modrinth:iris:${property("deps.iris")}")
-    if (property("deps.minecraft") == "1.20.1") {
-        modImplementation("maven.modrinth:indium:1.0.36+mc1.20.1")
+    rosettaDependencies.forEach { dependency ->
+        modImplementation(dependency)
+        include(dependency)
     }
-
-    implementation("org.anarres:jcpp:1.4.14")
-    implementation("io.github.douira:glsl-transformer:2.0.1")
 
     annotationProcessor("net.fabricmc:sponge-mixin:0.12.5+mixin.0.8.5")
     modImplementation("com.google.code.gson:gson:2.10.1")
-    modImplementation("org.anarres:jcpp:1.4.14")
-}
-
-dependencies {
-    modCompileOnly(files(runeweaverCompatible))
-    modRuntimeOnly(files(runeweaverCompatible))
 }
 
 if (property("deps.minecraft") == "1.20.1") {
@@ -164,11 +93,10 @@ tasks.named<ProcessResources>("processResources") {
         "issues" to project.property("mod.issues"),
         "sources" to project.property("mod.sources"),
 
-        "fl" to project.property("deps.fabric_loader"),
-        "fapi" to project.property("deps.fabric_api"),
+        "fl" to project.property("deps.min_fabric_loader"),
+        "fapi" to project.property("deps.min_fabric_api"),
 
         "rosetta" to project.property("deps.rosetta"),
-        "runeweaver" to project.property("deps.runeweaver"),
     )
 
     inputs.properties(props)
@@ -176,6 +104,9 @@ tasks.named<ProcessResources>("processResources") {
     filesMatching("fabric.mod.json") { expand(props) }
 
     exclude("**/neoforge.mods.toml", "**/mods.toml")
+    if (stonecutter.eval(stonecutter.current.version, ">=1.21")) {
+        exclude("data/minecraft/tags/blocks/**", "data/timber_frames/tags/blocks/**", "data/timber_frames/advancements/**")
+    }
 }
 
 stonecutter {

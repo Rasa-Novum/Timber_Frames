@@ -5,6 +5,9 @@ plugins {
     id("me.modmuss50.mod-publish-plugin")
 }
 
+apply(from = rootProject.file("gradle/rosetta-repositories.gradle.kts"))
+val rosettaDependencies = (extra["rosettaDependencies"] as List<*>).map { it as String }
+
 version = "${property("mod.version")}+${property("deps.minecraft")}-neoforge"
 base.archivesName = property("mod.id") as String
 
@@ -38,9 +41,7 @@ neoForge {
 }
 
 repositories {
-    mavenLocal()
-    maven("https://raw.githubusercontent.com/Rasa-Novum/runeweaver/maven/")
-    maven("https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
+    maven("https://maven.blamejared.com")
     maven("https://maven.su5ed.dev/releases")
     maven("https://repo.sleeping.town/")
     maven("https://maven.terraformersmc.com/")
@@ -48,31 +49,21 @@ repositories {
     maven("https://api.modrinth.com/maven")
     maven("https://maven.parchmentmc.org")
     maven("https://modmaven.k-4u.nl/")
-    maven("https://jm.gserv.me/repository/maven-public/")
+    maven("https://jm.gserv.me/repository/maven-public/") { content { includeGroup("info.journeymap") } }
     maven("https://cursemaven.com")
     maven("https://maven.sinytra.org/releases")
     mavenCentral()
 }
 
 dependencies {
-    val runeweaverDependency = "com.rasanovum.runeweaver:runeweaver-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-    val runeweaverRosettaDependency = "com.rasanovum.runeweaver:runeweaver-rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.runeweaver")}"
-    val rosettaDependency = "com.rasanovum.rosetta:rosetta-${property("deps.minecraft")}-${property("deps.loader")}:${property("deps.rosetta")}"
-
-    implementation(rosettaDependency)
-    compileOnly(runeweaverDependency)
-    runtimeOnly(runeweaverDependency)
-    implementation(runeweaverRosettaDependency)
-    jarJar(runeweaverDependency) {
-        version { strictly("[${property("deps.runeweaver")}]" ) }
-    }
-    jarJar(runeweaverRosettaDependency) {
-        version { strictly("[${property("deps.runeweaver")}]" ) }
-    }
-    jarJar(rosettaDependency) {
-        version { strictly("[${property("deps.rosetta")}]" ) }
+    rosettaDependencies.forEach { dependency ->
+        implementation(dependency)
+        jarJar(dependency) { version { strictly("[${property("deps.rosetta")}]") } }
     }
     implementation("com.google.code.gson:gson:2.10.1")
+    compileOnly("mezz.jei:jei-1.21.1-neoforge-api:19.44.0.403")
+    compileOnly("dev.emi:emi-neoforge:1.1.24+1.21.1:api")
+    compileOnly("me.shedaniel:RoughlyEnoughItems-api-neoforge:16.0.799")
 }
 
 tasks.named<ProcessResources>("processResources") {
@@ -90,9 +81,8 @@ tasks.named<ProcessResources>("processResources") {
         "homepage" to project.property("mod.homepage"),
         "issues" to project.property("mod.issues"),
         "sources" to project.property("mod.sources"),
-        "neoforge" to project.property("deps.neoforge_version"),
+        "neoforge" to project.property("deps.min_neoforge_version"),
         "rosetta" to project.property("deps.rosetta"),
-        "runeweaver" to project.property("deps.runeweaver"),
     )
 
     inputs.properties(props)
@@ -102,6 +92,9 @@ tasks.named<ProcessResources>("processResources") {
     }
 
     exclude("**/fabric.mod.json", "**/*.accesswidener", "**/mods.toml")
+    if (stonecutter.eval(stonecutter.current.version, ">=1.21")) {
+        exclude("data/minecraft/tags/blocks/**", "data/timber_frames/tags/blocks/**", "data/timber_frames/advancements/**")
+    }
 }
 
 stonecutter {

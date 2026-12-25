@@ -13,17 +13,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.rasanovum.rosetta.util.ItemCompat;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.timberframes.TimberFrames;
 import net.rasanovum.timberframes.init.ContentInit;
 import net.rasanovum.timberframes.storage.TimberData;
 import net.rasanovum.timberframes.storage.TimberDataManager;
-import net.rasanovum.timberframes.util.ItemCustomData;
-import net.rasanovum.timberframes.util.VersionUtils;
 
 import java.util.Optional;
 
@@ -34,7 +33,7 @@ import java.util.Optional;
 public class BroadKnife extends DiggerItem {
     public static final TagKey<Block> MINEABLE_BLOCKS = TagKey.create(
             Registries.BLOCK,
-            VersionUtils.getLocation(TimberFrames.MODID, "mineable/broad_knife")
+            RegistryCompat.getLocation(TimberFrames.MODID, "mineable/broad_knife")
     );
 
     public BroadKnife(Properties properties) {
@@ -46,7 +45,7 @@ public class BroadKnife extends DiggerItem {
     }
 
     public static Optional<BlockPos> getStartVertex(ItemStack stack) {
-        CompoundTag tag = ItemCustomData.copy(stack);
+        CompoundTag tag = ItemCompat.copyCustomData(stack);
         if (!tag.contains("StartVertex")) return Optional.empty();
         CompoundTag pos = tag.getCompound("StartVertex");
         return Optional.of(new BlockPos(pos.getInt("X"), pos.getInt("Y"), pos.getInt("Z")));
@@ -71,7 +70,7 @@ public class BroadKnife extends DiggerItem {
                 world.playSound(null, pos, SoundEvents.BAMBOO_BREAK,
                         SoundSource.BLOCKS, 0.8F, 0.8F);
             }
-            ItemCustomData.clear(stack);
+            ItemCompat.clearCustomData(stack);
             return InteractionResult.SUCCESS;
         }
 
@@ -79,11 +78,11 @@ public class BroadKnife extends DiggerItem {
 
         BlockPos clickedVertex = snappedVertex(context.getClickLocation());
 
-        CompoundTag tag = ItemCustomData.copy(stack);
+        CompoundTag tag = ItemCompat.copyCustomData(stack);
 
         if (!tag.contains("StartVertex")) {
             tag.put("StartVertex", writeBlockPos(clickedVertex));
-            ItemCustomData.set(stack, tag);
+            ItemCompat.setCustomData(stack, tag);
             playUseSound(world, pos);
         } else {
             Optional<BlockPos> startVertexOpt = getStartVertex(stack);
@@ -94,7 +93,7 @@ public class BroadKnife extends DiggerItem {
                     TimberData.TimberLine line = new TimberData.TimberLine(startVertex, clickedVertex);
                     TimberDataManager.toggleLine((net.minecraft.server.level.ServerLevel) world, line);
 
-                    ItemCustomData.clear(stack);
+                    ItemCompat.clearCustomData(stack);
                     finishLine(world, pos, player, stack, context.getHand());
                 } catch (IllegalArgumentException exception) {
                     return InteractionResult.FAIL;
@@ -111,17 +110,13 @@ public class BroadKnife extends DiggerItem {
 
     private static void finishLine(Level world, BlockPos pos, Player player, ItemStack stack, InteractionHand hand) {
         playUseSound(world, pos);
-        //? if <1.21 {
-        /*stack.hurtAndBreak(1, player, brokenPlayer -> brokenPlayer.broadcastBreakEvent(hand));
-        *///?} else {
-        stack.hurtAndBreak(1, player, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-        //?}
+        ItemCompat.hurtAndBreak(stack, 1, player, hand);
     }
 
     private InteractionResult trackClientStart(UseOnContext context, Player player) {
         ItemStack stack = context.getItemInHand();
         if (player.isSecondaryUseActive()) {
-            ItemCustomData.clear(stack);
+            ItemCompat.clearCustomData(stack);
             TimberDataManager.clearClientPreviewLine();
             return InteractionResult.SUCCESS;
         }
@@ -134,14 +129,14 @@ public class BroadKnife extends DiggerItem {
         BlockPos clickedVertex = snappedVertex(context.getClickLocation());
         Optional<BlockPos> startVertex = getStartVertex(stack);
         if (startVertex.isEmpty()) {
-            CompoundTag tag = ItemCustomData.copy(stack);
+            CompoundTag tag = ItemCompat.copyCustomData(stack);
             tag.put("StartVertex", writeBlockPos(clickedVertex));
-            ItemCustomData.set(stack, tag);
+            ItemCompat.setCustomData(stack, tag);
         } else {
             try {
                 TimberData.TimberLine line = new TimberData.TimberLine(startVertex.get(), clickedVertex);
                 TimberDataManager.toggleClientLine(context.getLevel(), line);
-                ItemCustomData.clear(stack);
+                ItemCompat.clearCustomData(stack);
             } catch (IllegalArgumentException ignored) {}
         }
 
