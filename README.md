@@ -9,8 +9,4 @@
 
 Rasa Novum's Timber Frames Mod allows players to create medieval and fantasy timber frame walls in an aesthetic and dynamic manner. With the broad knife tool, players can change the basic timber frame block into several different variants in order to achieve the look they want for an area. These variants utilize a connecting texture system to allow players to attain various results with any size of wall.
 
-## Recipe viewers
-
-JEI, EMI, and REI integrations list the available timber frame variants on Minecraft 1.20.1 Fabric/Forge and 1.21.1 Fabric/NeoForge. Each viewer is optional. The variants shown come from the same server-synchronized list used by the creative tab.
-
 ![This is an image](https://i.imgur.com/0wu56Zm.png)

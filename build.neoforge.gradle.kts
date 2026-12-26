@@ -58,7 +58,7 @@ repositories {
 dependencies {
     rosettaDependencies.forEach { dependency ->
         implementation(dependency)
-        jarJar(dependency) { version { strictly("[${property("deps.rosetta")}]") } }
+        jarJar(dependency) { version { strictly("[${property("deps.rosetta")},)") } }
     }
     implementation("com.google.code.gson:gson:2.10.1")
     compileOnly("mezz.jei:jei-1.21.1-neoforge-api:19.44.0.403")
