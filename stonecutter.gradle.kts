@@ -1,3 +1,5 @@
+import me.modmuss50.mpp.ModPublishExtension
+
 plugins {
     id("dev.kikugie.stonecutter")
     id("co.uzzu.dotenv.gradle") version "4.0.0"
@@ -15,6 +17,17 @@ subprojects {
     extra["rosettaDependencies"] = listOf(
         "rosetta", "rosetta-networking", "rosetta-attachments", "rosetta-resources", "rosetta-resources-sync"
     ).map { "net.rasanovum.rosetta:$it-${project.name}:${property("deps.rosetta")}" }
+
+    plugins.withId("me.modmuss50.mod-publish-plugin") {
+        extensions.configure<ModPublishExtension> {
+            dryRun.set(
+                providers.gradleProperty("publish.dryRun")
+                    .orElse(providers.gradleProperty("dryRun"))
+                    .map(String::toBoolean)
+                    .orElse(false)
+            )
+        }
+    }
 
     tasks.withType<org.gradle.language.jvm.tasks.ProcessResources>().configureEach {
         val (resourceFormat, dataFormat) = when (project.property("deps.minecraft")) {
